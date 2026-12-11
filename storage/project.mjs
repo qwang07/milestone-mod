@@ -79,12 +79,37 @@ export class ProjectStore {
     return result;
   }
 
-  async withLock(action) {
-    await this.directory(this.root);
-    await this.directory(this.goals, true);
+  async runtimeDirectory() {
     await this.directory(this.runtime, true);
     const ignore = join(this.runtime, '.gitignore');
     if (await this.text(ignore) === null) await writeFile(ignore, '*\n', { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  }
+
+  /**
+   * Writes panel data to a new file for a reader whose host caps tool results,
+   * and returns its path. Removes snapshots older than a minute: a reader reads
+   * its file right after the call.
+   */
+  async panelSnapshot(text) {
+    await this.directory(this.root);
+    await this.runtimeDirectory();
+    const dir = join(this.runtime, 'panel');
+    await this.directory(dir, true);
+    const stale = Date.now() - 60_000;
+    for (const name of await readdir(dir)) {
+      const path = join(dir, name);
+      const stat = await lstat(path).catch(error => { if (!missing(error)) throw error; });
+      if (stat?.isFile() && stat.mtimeMs < stale) await unlink(path).catch(error => { if (!missing(error)) throw error; });
+    }
+    const path = join(dir, `${randomUUID()}.json`);
+    await writeFile(path, text, { flag: 'wx', mode: 0o600 });
+    return path;
+  }
+
+  async withLock(action) {
+    await this.directory(this.root);
+    await this.directory(this.goals, true);
+    await this.runtimeDirectory();
     const lock = join(this.runtime, 'lock');
     for (let attempt = 0; ; attempt++) {
       try { await mkdir(lock); break; }

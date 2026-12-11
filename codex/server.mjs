@@ -304,14 +304,21 @@ server.registerTool('open_app', {
   return { ...await readPanelState(ctx), changeToken: after };
 }));
 // Claude Code draws the panel from a hooks module, which can only call tools the host lists.
+// Claude Code caps the size of a tool result, so its pane asks for a file instead.
 server.registerTool('read_panel', {
   description: 'Read live goal data for the Milestone panel.',
-  inputSchema: { project: panelProjectField }, annotations: { readOnlyHint: true },
+  inputSchema: {
+    project: panelProjectField,
+    file: z.boolean().optional().describe('Write the data to a file and return only its path'),
+  },
+  annotations: { readOnlyHint: true },
   _meta: { ui: { visibility: values['model-read-panel'] ? ['model', 'app'] : ['app'] } },
-}, guarded(async ({ project } = {}) => {
+}, guarded(async ({ project, file } = {}) => {
   const ctx = await resolveContext(project);
   const after = ctx.changeToken;
-  return { ...await readPanelState(ctx), changeToken: after, eventUrl: (await panelEvents(ctx))?.href };
+  const data = { ...await readPanelState(ctx), changeToken: after, eventUrl: (await panelEvents(ctx))?.href };
+  if (!file) return data;
+  return { file: await ctx.store.panelSnapshot(JSON.stringify(data)), changeToken: after };
 }));
 server.registerTool('wait_panel', {
   description: 'Wait for a project change or renew the wait without reading project data.',

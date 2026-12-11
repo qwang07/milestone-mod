@@ -60,11 +60,14 @@ async function refresh($: $): Promise<void> {
           await update($, paneAtom, () => ({ view: null, sync: 'idle' as const, message: '' }))
           continue
         }
-        const result = await $.mcp.call(await serverName($), 'read_panel', { project })
+        // The data comes back as a file: Claude Code replaces a large tool result
+        // with a notice, which a big project's panel data exceeds.
+        const result = await $.mcp.call(await serverName($), 'read_panel', { project, file: true })
         const text = result.content.find(block => block.type === 'text')
         const body = text && 'text' in text ? String(text.text) : ''
         if (result.isError) throw new Error(body || '读取失败')
-        const view = panelView(JSON.parse(body)) as PanelView
+        const { file } = JSON.parse(body) as { file: string }
+        const view = panelView(JSON.parse(await $.fs.read(file))) as PanelView
         await update($, paneAtom, () => ({ view, sync: 'live' as const, message: '' }))
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)

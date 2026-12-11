@@ -4,6 +4,7 @@ import { expect, test } from 'claude-code/testing'
 const ROOT = '/work/demo'
 const SERVER = 'plugin:milestone:milestone'
 const FILE = `${ROOT}/.goals/project.json`
+const SNAPSHOT = `${ROOT}/.milestone-runtime/panel/0b6e.json`
 
 const goal = (id: number, title: string, status: string, tasks: { n: number; title: string; mark: string }[]) => ({
   id, title, status,
@@ -56,12 +57,17 @@ function engine(on: On, state: { finished: boolean; reads: number; fail?: string
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('mcp.connect', () => ({ value: { isConnected: true, server: SERVER } }))
   on('mcp.call', (_, e) => {
-    if (e.server !== SERVER || e.tool !== 'read_panel' || (e.args as { project?: string })?.project !== ROOT) {
+    const args = e.args as { project?: string; file?: boolean } | undefined
+    if (e.server !== SERVER || e.tool !== 'read_panel' || args?.project !== ROOT || args.file !== true) {
       return { value: { content: [{ type: 'text', text: 'unexpected call' }], isError: true } }
     }
     state.reads += 1
     if (state.fail) return { value: { content: [{ type: 'text', text: state.fail }], isError: true } }
-    return { value: { content: [{ type: 'text', text: JSON.stringify(panel(state.finished)) }], isError: false } }
+    return { value: { content: [{ type: 'text', text: JSON.stringify({ file: SNAPSHOT }) }], isError: false } }
+  })
+  on('fs.read', (_, e) => {
+    if (e.path !== SNAPSHOT) throw new Error(`unexpected read ${e.path}`)
+    return { value: JSON.stringify(panel(state.finished)) }
   })
   on('tool.call', () => ({ result: {} }))
 }

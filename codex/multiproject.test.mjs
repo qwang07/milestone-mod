@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readdir, readFile, realpath, rename, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, realpath, rename, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -115,6 +115,23 @@ test('multi-project mode isolates state, watchers, SSE streams, wait_panel, subs
     const readA = await call('read_panel', { project: projectA });
     const readB = await call('read_panel', { project: projectB });
     assert.notEqual(readA.eventUrl, readB.eventUrl);
+
+    // A reader whose host caps tool results gets the same data as a file in that
+    // project's runtime folder; a snapshot older than a minute is removed.
+    const panelDir = join(projectA, '.milestone-runtime', 'panel');
+    await mkdir(panelDir, { recursive: true });
+    const old = join(panelDir, 'old.json');
+    await writeFile(old, '{}');
+    const past = new Date(Date.now() - 120_000);
+    await utimes(old, past, past);
+    const snapshotA = await call('read_panel', { project: projectA, file: true });
+    assert.deepEqual(Object.keys(snapshotA).sort(), ['changeToken', 'file']);
+    assert.equal(parse(snapshotA.file).dir, panelDir);
+    const snapshot = JSON.parse(await readFile(snapshotA.file, 'utf8'));
+    assert.equal(snapshot.project, projectA);
+    assert.equal(snapshot.test.goals[0].title, 'Alpha goal');
+    assert.equal(snapshot.changeToken, snapshotA.changeToken);
+    assert.deepEqual(await readdir(panelDir), [basename(snapshotA.file)]);
     const resource = await client.readResource({ uri: 'ui://milestone/panel.html' });
     assert.deepEqual(resource.contents[0]._meta.ui.csp.connectDomains, [new URL(readA.eventUrl).origin]);
     assert.equal(new URL(readA.eventUrl).origin, new URL(readB.eventUrl).origin);

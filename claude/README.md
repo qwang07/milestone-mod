@@ -22,6 +22,8 @@ Use Node.js 22.18 or later. Make `node` available on the `PATH` of the Claude Co
 
 The plugin bundles the same MCP server and panel data as the Codex and Antigravity packages, in multi-project mode.
 The pane reads `read_panel` for the session's project root.
+Claude Code caps the size of a tool result, so the server writes the data to a file under `.milestone-runtime/panel/` and the pane reads that file.
+The server removes snapshots older than a minute.
 It redraws on events only:
 
 - At session start the hooks module asks Claude Code to watch the `.goals/` folder (`watchPaths` on SessionStart). Every change to `.goals/project.json`, from this session, another conversation or another host, arrives as a FileChanged event, including the file's creation in a new project.
