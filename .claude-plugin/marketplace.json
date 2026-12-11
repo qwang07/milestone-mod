@@ -8,7 +8,7 @@
     {
       "name": "milestone",
       "source": "./plugins/milestone/claude",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "description": "Project plans, deliverables and progress"
     }
   ]

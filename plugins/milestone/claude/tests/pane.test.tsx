@@ -45,11 +45,12 @@ const PANE = {
 } as const
 
 /** Stands for the engine and the Milestone MCP server; counts panel reads. */
-function engine(on: On, state: { finished: boolean; reads: number; fail?: string | undefined; fresh?: boolean }) {
-  on('fs.exists', (_, e) => ({ value: !(state.fresh && e.path === `${ROOT}/.goals`) }))
+function engine(on: On, state: { finished: boolean; reads: number; fail?: string | undefined; fresh?: boolean; root?: string }) {
+  on('fs.exists', (_, e) => ({ value: e.path.startsWith(`${ROOT}/`) && !(state.fresh && e.path === `${ROOT}/.goals`) }))
   on('classic.SessionStart', () => ({}))
   on('classic.FileChanged', () => ({}))
-  on('session.root', () => ({ value: ROOT }))
+  on('classic.CwdChanged', () => ({}))
+  on('session.root', () => ({ value: state.root ?? ROOT }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('command.register', () => ({ value: { command: 'ms-panel' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
@@ -158,6 +159,23 @@ test('a project without Milestone is left untouched until the conversation initi
 
   state.fresh = false
   await $.classic.FileChanged({ file_path: FILE, event: 'add' })
+  expect(state.reads).toBe(1)
+  expect(await ui.find({ type: 'Text', text: '发布 Claude Code 版' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a session moved to the project after it started shows that project', async ($, on) => {
+  const SCRATCH = '/scratch/prewarm'
+  const state: { finished: boolean; reads: number; root?: string } = { finished: false, reads: 0, root: SCRATCH }
+  engine(on, state)
+  await $.session.start({ cwd: SCRATCH, surface: 'desktop', isInteractive: true })
+  await $.command.run(RUN)
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /还没有使用 Milestone/ })).toBeDefined()
+  expect(state.reads).toBe(0)
+
+  state.root = ROOT
+  await $.classic.CwdChanged({ old_cwd: SCRATCH, new_cwd: ROOT })
   expect(state.reads).toBe(1)
   expect(await ui.find({ type: 'Text', text: '发布 Claude Code 版' })).toBeDefined()
   await ui.unmount()

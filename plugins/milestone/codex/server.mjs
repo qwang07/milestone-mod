@@ -37515,7 +37515,7 @@ var package_default = {
     esbuild: "0.28.2",
     zod: "4.6.7"
   },
-  version: "0.5.0"
+  version: "0.5.1"
 };
 
 // codex/server.mjs
