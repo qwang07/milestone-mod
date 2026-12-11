@@ -37378,14 +37378,41 @@ var ProjectStore = class {
     });
     return result2;
   }
-  async withLock(action) {
-    await this.directory(this.root);
-    await this.directory(this.goals, true);
+  async runtimeDirectory() {
     await this.directory(this.runtime, true);
     const ignore = join(this.runtime, ".gitignore");
     if (await this.text(ignore) === null) await writeFile(ignore, "*\n", { flag: "wx" }).catch((error62) => {
       if (error62.code !== "EEXIST") throw error62;
     });
+  }
+  /**
+   * Writes panel data to a new file for a reader whose host caps tool results,
+   * and returns its path. Removes snapshots older than a minute: a reader reads
+   * its file right after the call.
+   */
+  async panelSnapshot(text) {
+    await this.directory(this.root);
+    await this.runtimeDirectory();
+    const dir = join(this.runtime, "panel");
+    await this.directory(dir, true);
+    const stale = Date.now() - 6e4;
+    for (const name of await readdir(dir)) {
+      const path2 = join(dir, name);
+      const stat = await lstat(path2).catch((error62) => {
+        if (!missing(error62)) throw error62;
+      });
+      if (stat?.isFile() && stat.mtimeMs < stale) await unlink(path2).catch((error62) => {
+        if (!missing(error62)) throw error62;
+      });
+    }
+    const path = join(dir, `${randomUUID()}.json`);
+    await writeFile(path, text, { flag: "wx", mode: 384 });
+    return path;
+  }
+  async withLock(action) {
+    await this.directory(this.root);
+    await this.directory(this.goals, true);
+    await this.runtimeDirectory();
     const lock = join(this.runtime, "lock");
     for (let attempt = 0; ; attempt++) {
       try {
@@ -37515,7 +37542,7 @@ var package_default = {
     esbuild: "0.28.2",
     zod: "4.6.7"
   },
-  version: "0.5.1"
+  version: "0.5.2"
 };
 
 // codex/server.mjs
@@ -37827,13 +37854,18 @@ server.registerTool("open_app", {
 }));
 server.registerTool("read_panel", {
   description: "Read live goal data for the Milestone panel.",
-  inputSchema: { project: panelProjectField },
+  inputSchema: {
+    project: panelProjectField,
+    file: external_exports.boolean().optional().describe("Write the data to a file and return only its path")
+  },
   annotations: { readOnlyHint: true },
   _meta: { ui: { visibility: values["model-read-panel"] ? ["model", "app"] : ["app"] } }
-}, guarded(async ({ project } = {}) => {
+}, guarded(async ({ project, file: file2 } = {}) => {
   const ctx = await resolveContext(project);
   const after = ctx.changeToken;
-  return { ...await readPanelState(ctx), changeToken: after, eventUrl: (await panelEvents(ctx))?.href };
+  const data = { ...await readPanelState(ctx), changeToken: after, eventUrl: (await panelEvents(ctx))?.href };
+  if (!file2) return data;
+  return { file: await ctx.store.panelSnapshot(JSON.stringify(data)), changeToken: after };
 }));
 server.registerTool("wait_panel", {
   description: "Wait for a project change or renew the wait without reading project data.",
