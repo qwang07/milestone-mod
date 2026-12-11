@@ -1,8 +1,8 @@
 // Claude Code adapter: a pane that shows the same panel data as the Codex and
 // Antigravity panels. It reads `read_panel` from the plugin's own MCP server and
 // redraws on events only: the engine's file watch on .goals/project.json
-// (classic SessionStart `watchPaths` + classic FileChanged) and the results of
-// Milestone tool calls. No polling.
+// (classic SessionStart `watchPaths` + classic FileChanged), a change of the
+// session's directory, and the results of Milestone tool calls. No polling.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -26,14 +26,15 @@ const expandedAtom = atom({ plugin: 'milestone', key: 'expanded' } as const, {},
 
 const trimSlash = (path: string): string => path.replace(/\/+$/, '')
 
-let root: string | undefined
 let server: string | undefined
 let reading = false
 let again = false
 
+// Read on every use, never cached: the desktop app starts a session in a scratch
+// folder and moves it to the project afterwards, so the root at session start
+// can be another folder.
 async function projectRoot($: $): Promise<string> {
-  root ??= trimSlash(await $.session.root())
-  return root
+  return trimSlash(await $.session.root())
 }
 
 async function serverName($: $): Promise<string> {
@@ -95,6 +96,13 @@ export const register: Register = on => {
     const answered = await next(e)
     const folder = `${await projectRoot($)}${GOALS_DIR}`
     return { ...answered, watchPaths: [...(answered.watchPaths ?? []), folder] }
+  })
+
+  // The desktop app moves a prewarmed session to its project after session start.
+  on('classic.CwdChanged', async ($, e, next) => {
+    const answered = await next(e)
+    await refresh($)
+    return answered
   })
 
   on('classic.FileChanged', async ($, e, next) => {

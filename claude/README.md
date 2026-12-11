@@ -26,6 +26,11 @@ It redraws on events only:
 
 - At session start the hooks module asks Claude Code to watch the `.goals/` folder (`watchPaths` on SessionStart). Every change to `.goals/project.json`, from this session, another conversation or another host, arrives as a FileChanged event, including the file's creation in a new project.
 - A Milestone tool call in this session redraws as soon as its result is in.
+- When the session's directory changes, the pane reads the new project root again.
+
+The desktop app starts a session in a scratch folder and moves it to the project afterwards.
+The `.goals/` watch is set at session start, so in such a session it does not cover the project.
+In the desktop app, a change from another conversation or host reaches the pane at the next Milestone tool call in this session, or when you run `/ms-panel`.
 
 There is no polling. When a read fails the pane shows the reason and a refresh button.
 
